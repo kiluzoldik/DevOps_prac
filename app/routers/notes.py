@@ -1,3 +1,4 @@
+import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, status, HTTPException
@@ -9,6 +10,7 @@ from app.schemas import NoteCreate, NoteRead, NoteUpdate
 from app.models import Note
 
 router = APIRouter(prefix="/notes", tags=["notes"])
+logger = logging.getLogger("app.routers.note")
 
 DbSession = Annotated[AsyncSession, Depends(get_db)]
 
@@ -18,7 +20,9 @@ async def get_notes(db: DbSession):
     try:
         note_stmt = select(Note)
         res = await db.execute(note_stmt)
-        return res.scalars().all()
+        notes = res.scalars().all()
+        logger.info("Notes listed count=%s", len(notes))
+        return notes
     except Exception as e:
         raise HTTPException(
             detail=f"Произошла ошибка при получении данных, {str(e)}")
@@ -30,8 +34,10 @@ async def get_note(note_id: int, db: DbSession):
     note = res.scalar_one_or_none()
 
     if note is None:
+        logger.warning("Note not found note_id=%s", note_id)
         raise HTTPException(status_code=404, detail="Запись не найдена")
 
+    logger.info("Note fetched note_id=%s", note_id)
     return note
 
 
@@ -41,7 +47,9 @@ async def create_note(payload: NoteCreate, db: DbSession):
     try:
         res = await db.execute(add_note_stmt)
         await db.commit()
-        return res.scalar_one()
+        note = res.scalar_one()
+        logger.info("Note created note_id=%s title=%s", note.id, note.title)
+        return note
     except Exception as e:
         raise HTTPException(
             detail=f"Произошла ошибка при добавлении, {str(e)}")
@@ -53,6 +61,7 @@ async def update_note(note_id: int, payload: NoteUpdate, db: DbSession):
     note = res.scalar_one_or_none()
 
     if note is None:
+        logger.info("Note created note_id=%s title=%s", note.id, note.title)
         raise HTTPException(status_code=404, detail="Запись не найдена")
 
     update_data = payload.model_dump(exclude_unset=True)
@@ -61,6 +70,9 @@ async def update_note(note_id: int, payload: NoteUpdate, db: DbSession):
 
     await db.commit()
     await db.refresh(note)
+
+    logger.info("Note updated note_id=%s fields=%s",
+                note.id, list(update_data.keys()))
     return note
 
 
@@ -70,7 +82,10 @@ async def delete_note(note_id: int, db: DbSession):
     note = res.scalar_one_or_none()
 
     if note is None:
+        logger.warning("Note delete failed: not found note_id=%s", note_id)
         raise HTTPException(status_code=404, detail="Запись не найдена")
 
     await db.delete(note)
     await db.commit()
+
+    logger.warning("Note delete failed: not found note_id=%s", note_id)
