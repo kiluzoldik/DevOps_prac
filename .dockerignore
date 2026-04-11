@@ -1,0 +1,8 @@
+.vscode/
+docs/
+.env*
+.gitignore
+backup_db.py
+README.md
+requirements.txt
+__pycache__/
